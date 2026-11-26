@@ -39,15 +39,23 @@ def _build_opts(kind: str, quality: str) -> dict:
         "noprogress": True,
 
     }
+    opts["extractor_args"] = {
+    "youtube": {
+        "player_client": ["web", "mweb"],
+    }
+}
 
     if settings.ffmpeg_location:
         opts["ffmpeg_location"] = settings.ffmpeg_location
     if settings.js_runtime_path:
         opts["js_runtimes"] = {"deno": {"path": settings.js_runtime_path}}
     if settings.cookies_file:
-        opts["cookiefile"] = str(settings.base_dir / settings.cookies_file)
-    elif settings.cookies_from_browser:
-        opts["cookiesfrombrowser"] = (settings.cookies_from_browser,)
+        src_cookie = settings.base_dir / settings.cookies_file
+        if src_cookie.is_file():
+            # Копируем в /tmp, чтобы yt-dlp не испортил оригинальный файл при перезаписи
+            tmp_cookie = Path("/tmp/yt_cookies.txt")
+            tmp_cookie.write_bytes(src_cookie.read_bytes())
+            opts["cookiefile"] = str(tmp_cookie)
 
     if kind == "audio":
         opts["format"] = "bestaudio/best"
