@@ -5,3 +5,4 @@ python-multipart
 aiofiles
 pydantic-settings
 yt-dlp-ejs
+bgutil-ytdlp-pot-provider

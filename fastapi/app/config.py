@@ -51,6 +51,16 @@ class Settings(BaseSettings):
     cookies_from_browser: str | None = None
     cookies_b64: str | None = None
 
+    data_dir: Path | None = None          # Railway: /data (точка монтирования volume)
+    cookies_b64: str | None = None
+
+    # --- PO-токен провайдер (см. ниже) ---
+    pot_base_url: str | None = None
+
+    @property
+    def cookies_path(self) -> Path:
+        return (self.data_dir or self.base_dir) / "cookies.txt"
+
     @property
     def download_dir(self) -> Path:
         """Папка скачиваний, создаётся при первом обращении."""

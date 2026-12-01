@@ -13,12 +13,11 @@ from app.routers.download import router as download_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings.download_dir          # создаст папку на старте
-    if settings.cookies_b64:
-        path = settings.base_dir / "cookies.txt"
-        clean_b64 = "".join(settings.cookies_b64.split())
-        path.write_bytes(base64.b64decode(clean_b64))
-        settings.cookies_file = "cookies.txt"
+    settings.download_dir
+    p = settings.cookies_path
+    if settings.cookies_b64 and not p.exists():
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(base64.b64decode("".join(settings.cookies_b64.split())))
     yield
 
 

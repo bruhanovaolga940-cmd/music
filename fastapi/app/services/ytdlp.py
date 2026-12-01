@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 
 import yt_dlp
@@ -6,6 +7,10 @@ from app.config import settings
 
 AUDIO_BITRATE = {"best": "0", "medium": "192", "low": "128"}
 VIDEO_HEIGHT = {"best": None, "2160": 2160, "1080": 1080, "720": 720, "480": 480}
+
+# Скачивания сериализуем: yt-dlp пишет ротированные куки в cookiefile,
+# параллельная запись двух процессов побьёт файл.
+_download_lock = threading.Lock()
 
 
 def _video_format(height: int | None) -> str:
@@ -36,26 +41,22 @@ def _build_opts(kind: str, quality: str) -> dict:
         "windowsfilenames": True,
         "noplaylist": True,
         "progress_hooks": [_progress],
-        "noprogress": True,
+        "source_address": "0.0.0.0",   # аналог флага -4: ходим по IPv4
+    }
 
-    }
-    opts["extractor_args"] = {
-    "youtube": {
-        "player_client": ["web", "mweb"],
-    }
-}
+    # PO-токен провайдер (если задан POT_BASE_URL)
+    if settings.pot_base_url:
+        opts["extractor_args"] = {
+            "youtubepot-bgutilhttp": {"base_url": [settings.pot_base_url]},
+        }
 
     if settings.ffmpeg_location:
         opts["ffmpeg_location"] = settings.ffmpeg_location
-    if settings.js_runtime_path:
-        opts["js_runtimes"] = {"deno": {"path": settings.js_runtime_path}}
-    if settings.cookies_file:
-        src_cookie = settings.base_dir / settings.cookies_file
-        if src_cookie.is_file():
-            # Копируем в /tmp, чтобы yt-dlp не испортил оригинальный файл при перезаписи
-            tmp_cookie = Path("/tmp/yt_cookies.txt")
-            tmp_cookie.write_bytes(src_cookie.read_bytes())
-            opts["cookiefile"] = str(tmp_cookie)
+
+    # Куки: файл лежит на volume, yt-dlp сам обновляет его при ротации.
+    # Никаких копий в /tmp — иначе ротация теряется.
+    if settings.cookies_path.is_file():
+        opts["cookiefile"] = str(settings.cookies_path)
 
     if kind == "audio":
         opts["format"] = "bestaudio/best"
@@ -75,11 +76,11 @@ def _build_opts(kind: str, quality: str) -> dict:
 
 
 def download_media(url: str, kind: str = "audio", quality: str = "best") -> Path:
-    opts = _build_opts(kind, quality)
-
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        path = Path(info["requested_downloads"][0]["filepath"])
+    with _download_lock:                       # <-- вот сериализация
+        opts = _build_opts(kind, quality)
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            path = Path(info["requested_downloads"][0]["filepath"])
 
     if not path.is_file():
         raise RuntimeError("Файл не создан")
